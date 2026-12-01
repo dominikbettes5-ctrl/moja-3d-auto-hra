@@ -1,0 +1,260 @@
+
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mestská autová jazda</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;font-family:Arial;background:#87ceeb}
+canvas{display:block;width:100vw;height:100vh}
+#hud{
+ position:absolute;top:15px;left:15px;
+ background:#111c;color:white;padding:15px;
+ border-radius:12px;font-size:20px
+}
+#help{
+ position:absolute;bottom:15px;left:50%;
+ transform:translateX(-50%);
+ background:#111c;color:white;padding:12px;
+ border-radius:12px;text-align:center
+}
+</style>
+</head>
+<body>
+
+<div id="hud">🚗 <span id="speed">0</span> km/h</div>
+<div id="help">W / ↑ plyn · S / ↓ brzda · A / ← doľava · D / → doprava</div>
+<canvas id="game"></canvas>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+let W,H,speed=0,steer=0,roadOffset=0,keys={};
+
+function resize(){
+ W=canvas.width=innerWidth;
+ H=canvas.height=innerHeight;
+}
+resize();
+window.addEventListener("resize",resize);
+
+window.addEventListener("keydown",e=>{
+ keys[e.key.toLowerCase()]=true;
+ if(e.key.startsWith("Arrow"))e.preventDefault();
+});
+window.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+
+function poly(points,color){
+ ctx.fillStyle=color;
+ ctx.beginPath();
+ ctx.moveTo(points[0][0],points[0][1]);
+ points.slice(1).forEach(p=>ctx.lineTo(p[0],p[1]));
+ ctx.closePath();
+ ctx.fill();
+}
+
+// Budova v perspektíve
+function building(x,y,scale,color,side){
+ let bw=75*scale,bh=180*scale;
+ let depth=18*scale;
+
+ // stena
+ ctx.fillStyle=color;
+ ctx.fillRect(x,y-bh,bw,bh);
+
+ // bočná stena
+ poly([
+  [x+bw,y-bh],
+  [x+bw+depth,y-bh+depth*.5],
+  [x+bw+depth,y+depth*.5],
+  [x+bw,y]
+ ],"#777");
+
+ // strecha
+ poly([
+  [x,y-bh],
+  [x+depth,y-bh-depth*.5],
+  [x+bw+depth,y-bh-depth*.5],
+  [x+bw,y-bh]
+ ],"#555");
+
+ // okná
+ let rows= Math.max(2,Math.floor(bh/35));
+ let cols= Math.max(2,Math.floor(bw/22));
+
+ for(let r=0;r<rows;r++){
+  for(let c=0;c<cols;c++){
+   let wx=x+8*scale+c*(bw/cols);
+   let wy=y-bh+12*scale+r*(bh/rows);
+   ctx.fillStyle=(r+c)%3===0?"#d9f3ff":"#91c7e5";
+   ctx.fillRect(wx,wy,9*scale,13*scale);
+  }
+ }
+
+ // vstup
+ ctx.fillStyle="#333";
+ ctx.fillRect(x+bw*.4,y-30*scale,18*scale,30*scale);
+}
+
+// Lampy
+function lamp(x,y,scale){
+ ctx.strokeStyle="#333";
+ ctx.lineWidth=3*scale;
+ ctx.beginPath();
+ ctx.moveTo(x,y);
+ ctx.lineTo(x,y-55*scale);
+ ctx.lineTo(x+18*scale,y-55*scale);
+ ctx.stroke();
+
+ ctx.fillStyle="#fff6ad";
+ ctx.beginPath();
+ ctx.arc(x+18*scale,y-55*scale,5*scale,0,Math.PI*2);
+ ctx.fill();
+}
+
+// Auto
+function car(x,y){
+ ctx.save();
+ ctx.translate(x,y);
+ ctx.rotate(steer*.5);
+
+ poly([
+  [-36,40],[-31,-22],[-20,-48],
+  [20,-48],[31,-22],[36,40]
+ ],"#e32222");
+
+ poly([
+  [-20,-24],[-14,-40],
+  [14,-40],[20,-24]
+ ],"#9be4ff");
+
+ poly([
+  [-25,0],[25,0],[30,30],[-30,30]
+ ],"#b51919");
+
+ ctx.fillStyle="#111";
+ ctx.fillRect(-40,-10,10,26);
+ ctx.fillRect(30,-10,10,26);
+
+ ctx.fillStyle="#fff2a1";
+ ctx.fillRect(-25,32,12,6);
+ ctx.fillRect(13,32,12,6);
+
+ ctx.restore();
+}
+
+function draw(){
+ let up=keys.w||keys.arrowup;
+ let down=keys.s||keys.arrowdown;
+ let left=keys.a||keys.arrowleft;
+ let right=keys.d||keys.arrowright;
+
+ if(up)speed+=.5;
+ else speed-=.12;
+ if(down)speed-=1.2;
+ speed=Math.max(0,Math.min(220,speed));
+
+ if(left)steer-=.04;
+ if(right)steer+=.04;
+ steer*=.92;
+
+ roadOffset+=speed*.05;
+
+ // Obloha
+ ctx.fillStyle="#87ceeb";
+ ctx.fillRect(0,0,W,H);
+
+ // Slnko
+ ctx.fillStyle="#ffed99";
+ ctx.beginPath();
+ ctx.arc(W*.8,H*.13,40,0,Math.PI*2);
+ ctx.fill();
+
+ // vzdialené budovy
+ let horizon=H*.42;
+ for(let i=0;i<12;i++){
+  let bx=i*W/12;
+  let bh=70+Math.sin(i*2)*40;
+  ctx.fillStyle="#71828a";
+  ctx.fillRect(bx,horizon-bh,W/12,bh);
+ }
+
+ // Tráva
+ ctx.fillStyle="#4a9d48";
+ ctx.fillRect(0,horizon,W,H-horizon);
+
+ // Chodníky
+ ctx.fillStyle="#b8b8b8";
+ ctx.fillRect(0,horizon,W*.15,H-horizon);
+ ctx.fillRect(W*.85,horizon,W*.15,H-horizon);
+
+ // Cesta
+ let curve=Math.sin(roadOffset*.005)*W*.12;
+ poly([
+  [W/2-W*.12+curve,horizon],
+  [W/2+W*.12+curve,horizon],
+  [W/2+W*.45,H],
+  [W/2-W*.45,H]
+ ],"#404040");
+
+ // Okraje
+ poly([
+  [W/2-W*.12+curve-5,horizon],
+  [W/2-W*.12+curve,horizon],
+  [W/2-W*.45,H],
+  [W/2-W*.45-15,H]
+ ],"#fff");
+
+ poly([
+  [W/2+W*.12+curve,horizon],
+  [W/2+W*.12+curve+5,horizon],
+  [W/2+W*.45+15,H],
+  [W/2+W*.45,H]
+ ],"#fff");
+
+ // Stredové čiary
+ for(let i=0;i<14;i++){
+  let t=i/14;
+  let y=horizon+(H-horizon)*t*t;
+  let x=W/2+curve*(1-t);
+  let size=3+t*12;
+  let len=8+t*45;
+
+  if((i+Math.floor(roadOffset/15))%2===0){
+   poly([
+    [x-size/2,y],[x+size/2,y],
+    [x+size/2,y+len],[x-size/2,y+len]
+   ],"#fff");
+  }
+ }
+
+ // Mestské budovy
+ for(let i=0;i<12;i++){
+  let t=i/12;
+  let y=horizon+(H-horizon)*t*t;
+  let scale=.25+t*1.3;
+  let bx=W*.06+Math.sin(i+roadOffset*.002)*20;
+  let bx2=W*.94-80*scale;
+
+  let colors=["#d0b49c","#b7c5cf","#c9a2a2","#aebc9c","#d6c6a9"];
+
+  building(bx,y,scale,colors[i%colors.length]);
+  building(bx2,y,scale,colors[(i+2)%colors.length]);
+
+  lamp(W*.16,y,scale*.6);
+  lamp(W*.84,y,scale*.6);
+ }
+
+ // Auto
+ car(W/2-steer*150,H*.78);
+
+ document.getElementById("speed").textContent=Math.round(speed);
+ requestAnimationFrame(draw);
+}
+
+draw();
+</script>
+</body>
+</html>
