@@ -1,0 +1,244 @@
+
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Moja autová hra</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: Arial, sans-serif;
+  background: #87ceeb;
+}
+canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+#hud {
+  position: absolute;
+  top: 15px;
+  left: 15px;
+  padding: 15px;
+  color: white;
+  background: rgba(0,0,0,.7);
+  border-radius: 12px;
+  font-size: 20px;
+}
+#help {
+  position: absolute;
+  bottom: 15px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: white;
+  background: rgba(0,0,0,.7);
+  padding: 12px;
+  border-radius: 10px;
+  text-align: center;
+}
+</style>
+</head>
+<body>
+
+<div id="hud">
+  🚗 Rýchlosť: <span id="speed">0</span> km/h
+</div>
+
+<div id="help">
+  W / ↑ = plyn | S / ↓ = brzda | A / ← = doľava | D / → = doprava
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const speedText = document.getElementById("speed");
+
+let W, H;
+let speed = 0;
+let steer = 0;
+let roadOffset = 0;
+let keys = {};
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resize);
+resize();
+
+window.addEventListener("keydown", e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key.startsWith("Arrow")) e.preventDefault();
+});
+
+window.addEventListener("keyup", e => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+function polygon(points, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) {
+    ctx.lineTo(points[i][0], points[i][1]);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawTree(x, y, scale) {
+  ctx.fillStyle = "#79502e";
+  ctx.fillRect(x - 5*scale, y, 10*scale, 35*scale);
+
+  ctx.fillStyle = "#176b35";
+  ctx.beginPath();
+  ctx.arc(x, y - 10*scale, 22*scale, 0, Math.PI*2);
+  ctx.fill();
+}
+
+function drawCar(x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(steer * 0.5);
+
+  // Karoséria
+  polygon([
+    [-35, 40], [-30, -20], [-20, -45],
+    [20, -45], [30, -20], [35, 40]
+  ], "#e32626");
+
+  // Okno
+  polygon([
+    [-20, -22], [-14, -38],
+    [14, -38], [20, -22]
+  ], "#a8e5ff");
+
+  // Predná časť
+  polygon([
+    [-25, 0], [25, 0],
+    [30, 30], [-30, 30]
+  ], "#b91d1d");
+
+  // Kolesá
+  ctx.fillStyle = "#111";
+  ctx.fillRect(-39, -10, 10, 25);
+  ctx.fillRect(29, -10, 10, 25);
+
+  // Svetlá
+  ctx.fillStyle = "#fff4a8";
+  ctx.fillRect(-25, 32, 12, 6);
+  ctx.fillRect(13, 32, 12, 6);
+
+  ctx.restore();
+}
+
+function draw() {
+  const up = keys["w"] || keys["arrowup"];
+  const down = keys["s"] || keys["arrowdown"];
+  const left = keys["a"] || keys["arrowleft"];
+  const right = keys["d"] || keys["arrowright"];
+
+  if (up) speed += 0.5;
+  else speed -= 0.12;
+
+  if (down) speed -= 1.2;
+  speed = Math.max(0, Math.min(220, speed));
+
+  if (left) steer -= 0.04;
+  if (right) steer += 0.04;
+  steer *= 0.92;
+
+  roadOffset += speed * 0.05;
+
+  // Obloha
+  ctx.fillStyle = "#87ceeb";
+  ctx.fillRect(0, 0, W, H);
+
+  // Slnko
+  ctx.fillStyle = "#ffe68a";
+  ctx.beginPath();
+  ctx.arc(W*0.8, H*0.15, 45, 0, Math.PI*2);
+  ctx.fill();
+
+  // Hory
+  polygon([
+    [0,H*.45],[W*.2,H*.25],[W*.4,H*.45],
+    [W*.6,H*.28],[W*.8,H*.45],[W,H*.3],[W,H*.5],[0,H*.5]
+  ], "#829d91");
+
+  // Tráva
+  ctx.fillStyle = "#45a447";
+  ctx.fillRect(0, H*.45, W, H*.55);
+
+  // Cesta
+  let horizon = H*.43;
+  let curve = Math.sin(roadOffset*.005)*W*.12;
+
+  polygon([
+    [W/2-W*.12+curve,horizon],
+    [W/2+W*.12+curve,horizon],
+    [W/2+W*.45,H],
+    [W/2-W*.45,H]
+  ], "#444");
+
+  // Okraje cesty
+  polygon([
+    [W/2-W*.12+curve-5,horizon],
+    [W/2-W*.12+curve,horizon],
+    [W/2-W*.45,H],
+    [W/2-W*.45-15,H]
+  ], "#fff");
+
+  polygon([
+    [W/2+W*.12+curve,horizon],
+    [W/2+W*.12+curve+5,horizon],
+    [W/2+W*.45+15,H],
+    [W/2+W*.45,H]
+  ], "#fff");
+
+  // Čiary na ceste
+  for (let i = 0; i < 12; i++) {
+    let t = i / 12;
+    let y = horizon + (H-horizon)*t*t;
+    let x = W/2 + curve*(1-t);
+    let size = 4 + t*12;
+    let len = 10 + t*40;
+
+    if ((i + Math.floor(roadOffset/15)) % 2 === 0) {
+      polygon([
+        [x-size/2,y],
+        [x+size/2,y],
+        [x+size/2,y+len],
+        [x-size/2,y+len]
+      ], "white");
+    }
+  }
+
+  // Stromy
+  for (let i = 0; i < 20; i++) {
+    let t = i / 20;
+    let y = horizon + (H-horizon)*t*t;
+    let scale = 0.3 + t;
+    let x = i%2 ? W*.12 : W*.88;
+    x += Math.sin(i+roadOffset*.002)*20;
+    drawTree(x, y, scale);
+  }
+
+  // Auto
+  drawCar(W/2 - steer*150, H*.78);
+
+  // Rýchlomer
+  speedText.textContent = Math.round(speed);
+
+  requestAnimationFrame(draw);
+}
+
+draw();
+</script>
+</body>
+</html>
